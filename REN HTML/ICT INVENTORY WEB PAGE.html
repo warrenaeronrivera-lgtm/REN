@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Regulatory ICT Equipment Inventory</title>
+
+  <!-- SheetJS for Excel Import/Export -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- Chart.js for Pie Chart -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    body {
+      font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+      background: #f4f6f8;
+      margin: 0;
+      padding: 20px;
+    }
+
+    h1 {
+      text-align: center;
+      color: #333;
+    }
+
+    .container {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 20px;
+    }
+
+    .chart-container {
+      flex: 1;
+      min-width: 300px;
+      max-width: 400px;
+      background: white;
+      border-radius: 8px;
+      box-shadow: 0 0 10px rgba(0,0,0,0.1);
+      padding: 15px;
+      height: fit-content;
+    }
+
+    .inventory-container {
+      flex: 3;
+      min-width: 650px;
+      background: white;
+      padding: 20px;
+      border-radius: 8px;
+      box-shadow: 0 0 10px rgba(0,0,0,0.1);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 15px;
+    }
+
+    th, td {
+      border: 1px solid #ddd;
+      padding: 10px;
+      text-align: left;
+    }
+
+    th {
+      background-color: #007bff;
+      color: white;
+    }
+
+    tr:nth-child(even) {
+      background-color: #f2f2f2;
+    }
+
+    .form-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .form-row input,
+    .form-row select {
+      flex: 1;
+      padding: 10px;
+      border: 1px solid #ccc;
+      border-radius: 5px;
+    }
+
+    button {
+      background-color: #007bff;
+      color: white;
+      padding: 10px 16px;
+      border: none;
+      border-radius: 5px;
+      cursor: pointer;
+      margin-top: 10px;
+    }
+
+    button:hover {
+      background-color: #0056b3;
+    }
+
+    .export-btn {
+      background-color: #28a745;
+    }
+
+    .export-btn:hover {
+      background-color: #1e7e34;
+    }
+
+    .import-btn {
+      background-color: #ff9800;
+    }
+
+    .import-btn:hover {
+      background-color: #e68900;
+    }
+
+    .delete-btn {
+      background-color: #dc3545;
+      border: none;
+      color: white;
+      padding: 6px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+
+    .delete-btn:hover {
+      background-color: #b02a37;
+    }
+
+    input[type="file"] {
+      display: none;
+    }
+
+    .button-group {
+      display: flex;
+      gap: 10px;
+      margin-top: 10px;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>Regulatory ICT Equipment Inventory</h1>
+
+  <div class="container">
+    <!-- PIE CHART -->
+    <div class="chart-container">
+      <h3 style="text-align:center;">Status Overview</h3>
+      <canvas id="statusChart"></canvas>
+    </div>
+
+    <!-- INVENTORY TABLE -->
+    <div class="inventory-container">
+      <div class="form-row">
+        <input type="text" id="deviceName" placeholder="Device Name">
+        <input type="text" id="deviceType" placeholder="Device Type">
+        <input type="text" id="userName" placeholder="User Name">
+        <input type="text" id="accountablePerson" placeholder="Accountable Person">
+        <input type="text" id="serialNumber" placeholder="Serial Number">
+        <select id="status">
+          <option value="">Select Status</option>
+          <option value="Working">Working</option>
+          <option value="For Repair">For Repair</option>
+          <option value="Disposed">Disposed</option>
+        </select>
+        <button onclick="addRow()">Add</button>
+      </div>
+
+      <table id="inventoryTable">
+        <thead>
+          <tr>
+            <th>Device Name</th>
+            <th>Device Type</th>
+            <th>User Name</th>
+            <th>Accountable Person</th>
+            <th>Serial Number</th>
+            <th>Status</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          <!-- Rows appear here -->
+        </tbody>
+      </table>
+
+      <div class="button-group">
+        <button class="export-btn" onclick="exportTableToExcel('inventoryTable')">Export to Excel</button>
+        <label for="importFile" class="import-btn" style="padding:10px 16px; border-radius:5px; cursor:pointer;">Import from Excel</label>
+        <input type="file" id="importFile" accept=".xlsx,.xls,.csv" onchange="importFromExcel(event)">
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Initialize Chart.js Pie Chart
+    let ctx = document.getElementById("statusChart").getContext("2d");
+    let statusChart = new Chart(ctx, {
+      type: "pie",
+      data: {
+        labels: ["Working", "For Repair", "Disposed"],
+        datasets: [{
+          label: "Device Status",
+          data: [0, 0, 0],
+          backgroundColor: ["#28a745", "#ffc107", "#dc3545"]
+        }]
+      },
+      options: {
+        responsive: true,
+        plugins: {
+          legend: { position: "bottom" }
+        }
+      }
+    });
+
+    // Update Chart Data
+    function updateChart() {
+      const statuses = { "Working": 0, "For Repair": 0, "Disposed": 0 };
+      const rows = document.querySelectorAll("#inventoryTable tbody tr");
+
+      rows.forEach(row => {
+        const status = row.cells[5]?.innerText.trim();
+        if (statuses.hasOwnProperty(status)) statuses[status]++;
+      });
+
+      statusChart.data.datasets[0].data = [
+        statuses["Working"],
+        statuses["For Repair"],
+        statuses["Disposed"]
+      ];
+      statusChart.update();
+    }
+
+    // Add Row
+    function addRow() {
+      const deviceName = document.getElementById("deviceName").value.trim();
+      const deviceType = document.getElementById("deviceType").value.trim();
+      const userName = document.getElementById("userName").value.trim();
+      const accountablePerson = document.getElementById("accountablePerson").value.trim();
+      const serialNumber = document.getElementById("serialNumber").value.trim();
+      const status = document.getElementById("status").value;
+
+      if (!deviceName || !deviceType || !userName || !accountablePerson || !serialNumber || !status) {
+        alert("Please fill in all fields before adding.");
+        return;
+      }
+
+      const tableBody = document.getElementById("inventoryTable").getElementsByTagName("tbody")[0];
+      const newRow = tableBody.insertRow();
+
+      newRow.insertCell(0).innerText = deviceName;
+      newRow.insertCell(1).innerText = deviceType;
+      newRow.insertCell(2).innerText = userName;
+      newRow.insertCell(3).innerText = accountablePerson;
+      newRow.insertCell(4).innerText = serialNumber;
+      newRow.insertCell(5).innerText = status;
+
+      const actionCell = newRow.insertCell(6);
+      const deleteBtn = document.createElement("button");
+      deleteBtn.innerText = "Delete";
+      deleteBtn.classList.add("delete-btn");
+      deleteBtn.onclick = function () {
+        newRow.remove();
+        updateChart();
+      };
+      actionCell.appendChild(deleteBtn);
+
+      // Clear inputs
+      document.getElementById("deviceName").value = "";
+      document.getElementById("deviceType").value = "";
+      document.getElementById("userName").value = "";
+      document.getElementById("accountablePerson").value = "";
+      document.getElementById("serialNumber").value = "";
+      document.getElementById("status").value = "";
+
+      updateChart();
+    }
+
+    // Export to Excel
+    function exportTableToExcel(tableID) {
+      const table = document.getElementById(tableID);
+      const workbook = XLSX.utils.book_new();
+      const worksheet = XLSX.utils.table_to_sheet(table);
+      XLSX.utils.book_append_sheet(workbook, worksheet, "Inventory");
+      XLSX.writeFile(workbook, "Regulatory_ICT_Equipment_Inventory.xlsx");
+    }
+
+    // Import from Excel
+    function importFromExcel(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const data = new Uint8Array(e.target.result);
+        const workbook = XLSX.read(data, { type: "array" });
+
+        const sheetName = workbook.SheetNames[0];
+        const sheet = workbook.Sheets[sheetName];
+        const rows = XLSX.utils.sheet_to_json(sheet, { header: 1 });
+
+        const tableBody = document.getElementById("inventoryTable").getElementsByTagName("tbody")[0];
+        rows.slice(1).forEach(row => {
+          if (row.length >= 6) {
+            const newRow = tableBody.insertRow();
+            for (let i = 0; i < 6; i++) {
+              const cell = newRow.insertCell(i);
+              cell.innerText = row[i] || "";
+            }
+            const actionCell = newRow.insertCell(6);
+            const deleteBtn = document.createElement("button");
+            deleteBtn.innerText = "Delete";
+            deleteBtn.classList.add("delete-btn");
+            deleteBtn.onclick = function () {
+              newRow.remove();
+              updateChart();
+            };
+            actionCell.appendChild(deleteBtn);
+          }
+        });
+        updateChart();
+        alert("Import successful!");
+      };
+      reader.readAsArrayBuffer(file);
+    }
+  </script>
+</body>
+</html>
